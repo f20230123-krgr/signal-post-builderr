@@ -217,7 +217,7 @@ def main() -> None:
         "--browser",
         action="store_true",
         help="Opt in to the optional headless browser for pages that fail a static completeness "
-        "check (needs Playwright and Chromium, see README). Off by default, so the evaluator's "
+        "check (needs Playwright and Chromium, see docs/running.md). Off by default, so the evaluator's "
         "one-command run is static HTML only and does not depend on a browser being installed.",
     )
     parser.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)  # the default; kept for old commands

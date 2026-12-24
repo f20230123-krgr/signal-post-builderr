@@ -23,7 +23,7 @@ below; treat every box as must-pass.
       real wire counter, see `run-report.json` `outbound_requests_measured`),
       <= $10 declared external spend, on the declared 8 vCPU / 16GB / 10GB envelope
 - [ ] Source rights, secrets and outbound URL policy are documented and safe
-      (README "Requests, secrets, caches and outbound URLs")
+      (docs/running.md "Requests, secrets, caches and outbound URLs")
 - [ ] Self-check targets (not gates): coverage >= 21/35, weighted company
       recall >= 60%
 

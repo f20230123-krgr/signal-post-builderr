@@ -303,7 +303,14 @@ def test_default_process_one_uses_search_discovery_when_no_registry_website():
     assert profile.online_presence.official_site.source_class == "external"
 
 
-def test_default_process_one_falls_back_to_leader_name_when_company_name_search_finds_nothing():
+@pytest.fixture
+def fake_search_key(monkeypatch):
+    """The leader-name, org-number and former-name search rounds only run when a search key
+    is configured. The mocked provider answers 404, so the free lookup is what responds."""
+    monkeypatch.setenv("PARALLEL_API_KEY", "fake-parallel")
+
+
+def test_default_process_one_falls_back_to_leader_name_when_company_name_search_finds_nothing(fake_search_key):
     """End-to-end wiring test for the leader/founder bridge (agent playbook
     §2): a generic legal name search finds nothing, but the verified CEO
     name (fetched from Brreg's roller endpoint before discovery runs)
@@ -353,7 +360,7 @@ def test_default_process_one_falls_back_to_leader_name_when_company_name_search_
     assert profile.online_presence.official_site.source_class == "external"
 
 
-def test_default_process_one_falls_back_to_leader_name_when_company_name_candidate_fails_verification():
+def test_default_process_one_falls_back_to_leader_name_when_company_name_candidate_fails_verification(fake_search_key):
     """Real-world regression, found by re-measuring on a real unseen batch:
     an earlier version of this fallback lived entirely inside
     discover_candidate_site and only retried when it found NOTHING at all --
@@ -415,7 +422,7 @@ def test_default_process_one_falls_back_to_leader_name_when_company_name_candida
     assert profile.online_presence.official_site.source_class == "external"
 
 
-def test_default_process_one_falls_back_to_org_number_search_when_leader_name_also_fails():
+def test_default_process_one_falls_back_to_org_number_search_when_leader_name_also_fails(fake_search_key):
     """End-to-end wiring test for the third discovery fallback tier: an
     exact 9-digit org number is a much stronger match signal than a fuzzy
     name (Norwegian company/business directories, chambers and official
@@ -846,7 +853,7 @@ def test_identity_claims_fall_back_to_the_universe_file_when_the_live_record_can
     assert profile.legal_identity.industry.source == "signalpost-company-universe-2025.jsonl.gz"
 
 
-def test_the_leader_name_used_for_the_search_fallback_is_fetched_once_not_twice():
+def test_the_leader_name_used_for_the_search_fallback_is_fetched_once_not_twice(fake_search_key):
     """The registry's leaders were fetched once for the search fallback and
     again for the profile: one wasted request per company that reaches the
     fallback (about three in four of those with no registered website)."""
@@ -1081,3 +1088,24 @@ def test_social_pages_come_only_from_a_site_proven_to_be_the_companys():
     assert [c.value for c in proven.online_presence.company_profiles if c.value] == ["https://facebook.com/gulvbetong"]
     assert unproven.online_presence.official_site.state == EvidenceState.AVAILABLE  # the domain spells the name
     assert [c for c in unproven.online_presence.company_profiles if c.value] == []
+
+
+def test_without_a_search_key_only_the_company_name_is_looked_up():
+    """The keyless run spends one free lookup per company, on its name: the leader-name and
+    org-number rounds need a real search provider behind them."""
+    queries = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url == "https://data.brreg.no/enhetsregisteret/api/enheter/923609016":
+            return httpx.Response(200, json={"organisasjonsnummer": "923609016", "navn": "GENERIC HOLDING AS", "historiskeNavn": []})
+        if "duckduckgo.com" in url:
+            queries.append(dict(request.url.params).get("q", ""))
+            return httpx.Response(200, json={"Heading": "x", "Infobox": None})
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    _default_process_one("923609016", BudgetGovernor(), client=client)
+
+    assert queries == ["GENERIC HOLDING"]
