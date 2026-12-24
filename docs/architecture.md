@@ -19,26 +19,21 @@ the ecosystem saves engineering time against the fixed October deadline.
 
 ## Concurrency model
 
-Two different kinds of work need two different concurrency mechanisms:
+The work is mostly waiting on the network, so companies are processed side by side in
+threads:
 
-- **Crawling is I/O-bound** (waiting on the network). Use `asyncio` + `httpx`
-  (async HTTP client) so many requests can be in flight at once — like a waiter
-  taking many tables' orders before any food comes back, instead of waiting at
-  one table until they finish.
-- **Extraction/parsing is CPU-bound** (actual computation). Use a
-  `ProcessPoolExecutor` (a pool of worker processes) to actually use all 8 vCPUs,
-  instead of one core doing everything while seven sit idle.
+- `src/orchestrator/runner.py` starts one asyncio task per company and caps how many run at
+  once with an `asyncio.Semaphore` (10 by default, `--concurrency` changes it).
+- Each company's Resolve→Assemble chain is ordinary synchronous code using `httpx.Client`,
+  handed to a worker thread with `asyncio.to_thread`. asyncio coordinates; the threads do the
+  waiting. While one thread waits for a reply, Python runs the others.
 
-Both are wrapped in a **semaphore** (a counter capping how many operations run
-at once) sized to respect the 2,000-request batch ceiling and to avoid hammering
-any single target site.
+Why not `httpx.AsyncClient` end to end: synchronous stages are simpler to test with
+`httpx.MockTransport` and to debug, and at 10 companies at a time threads are cheap.
 
-**Implementation note:** `src/orchestrator/runner.py` bounds concurrency with
-an `asyncio.Semaphore` as above, but each company's Resolve→Assemble chain is
-itself synchronous (`httpx.Client`, not `AsyncClient`) so it can be tested with
-`httpx.MockTransport` without an event loop. The runner dispatches each
-company via `asyncio.to_thread`, which still gets the I/O-bound concurrency
-benefit under the same semaphore cap — see the docstring in `runner.py`.
+**Trade-off:** parsing HTML is CPU work, and Python threads in one process share one
+interpreter lock (the GIL), so parsing gains little from extra threads. The design first
+planned a process pool for it; it was not built, because network waiting sets the pace.
 
 ## The budget governor
 
@@ -72,5 +67,5 @@ evidence log's `retrieved_at` fields, so instrument once, use twice.
 ## Deployment / reproducibility
 
 One-command CLI entrypoint (`run_batch.py`), since the submission requires a
-"one-command run instruction." Containerizing with Docker is recommended so the
-declared 8 vCPU / 16 GB / 10 GB environment is reproducible rather than assumed.
+"one-command run instruction." There is no Docker image yet; `requirements.txt` pins the
+direct dependencies.

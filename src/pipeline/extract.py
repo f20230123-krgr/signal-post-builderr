@@ -629,7 +629,13 @@ def feed_activity_facts(content: str, source_url: str, extracted_at: datetime) -
     return facts
 
 
+# "<title>Acme</head>": with no </title>, the parser in newer lxml builds (libxml2 2.14+)
+# follows the HTML5 rules and reads the whole rest of the page as the title.
+_UNCLOSED_TITLE_RE = re.compile(r"(<title\b[^>]*>[^<]*)(?=</head\s*>)", re.IGNORECASE)
+
+
 def text_fallback_facts(html: str, source_url: str, extracted_at: datetime) -> list[RawFact]:
+    html = _UNCLOSED_TITLE_RE.sub(r"\1</title>", html)
     try:
         text = trafilatura.extract(html)
     except Exception:

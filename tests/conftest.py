@@ -101,6 +101,14 @@ def no_live_dns(monkeypatch):
     monkeypatch.setattr("src.pipeline.keyless_sites.dns_resolves", lambda host: False)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_search_keys(monkeypatch):
+    """Search keys exported in the developer's shell must not change what a test does.
+    A test that needs a key sets a fake one itself."""
+    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.delenv("PARALLEL_API_KEY", raising=False)
+
+
 def brreg_accounts_response(request, filings):
     """What Regnskapsregisteret answers for `request`, given all of a company's `filings`:
     it filters by the `regnskapstype` and `år` (year the period ends) query parameters, and
